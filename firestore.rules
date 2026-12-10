@@ -1,0 +1,176 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'zarakhandk400@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isBootstrappedAdmin() ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'fullName', 'email', 'role', 'createdAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role in ['admin', 'user'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCrime(data) {
+      return data.keys().hasAll(['type', 'area', 'city', 'severity', 'status', 'date', 'visibility', 'createdBy']) &&
+        data.keys().hasOnly(['type', 'area', 'city', 'officerId', 'severity', 'status', 'date', 'visibility', 'createdBy']) &&
+        data.type in ['Robbery', 'Assault', 'Burglary', 'Car Theft', 'Fraud', 'Kidnapping'] &&
+        data.area is string && data.area.size() >= 1 && data.area.size() <= 100 &&
+        data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
+        (!('officerId' in data) || (data.officerId is string && data.officerId.size() <= 128 && data.officerId.matches('^[a-zA-Z0-9_\\-]*$'))) &&
+        data.severity in ['Low', 'Medium', 'High'] &&
+        data.status in ['Open', 'Investigating', 'Closed'] &&
+        data.date is timestamp &&
+        data.visibility == 'department' &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSuspect(data) {
+      return data.keys().hasAll(['crimeId', 'fullName', 'age', 'gender', 'status', 'visibility', 'createdBy']) &&
+        data.keys().hasOnly(['crimeId', 'fullName', 'age', 'gender', 'status', 'visibility', 'createdBy']) &&
+        data.crimeId is string && data.crimeId.size() >= 1 && data.crimeId.size() <= 128 && data.crimeId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.age is int && data.age >= 1 && data.age <= 120 &&
+        data.gender in ['Male', 'Female'] &&
+        data.status in ['Wanted', 'Arrested', 'Released'] &&
+        data.visibility == 'department' &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOfficer(data) {
+      return data.keys().hasAll(['fullName', 'badgeNumber', 'rank', 'city', 'phone', 'visibility', 'createdBy']) &&
+        data.keys().hasOnly(['fullName', 'badgeNumber', 'rank', 'city', 'phone', 'visibility', 'createdBy']) &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.badgeNumber is string && data.badgeNumber.size() >= 1 && data.badgeNumber.size() <= 40 &&
+        data.rank is string && data.rank.size() >= 1 && data.rank.size() <= 60 &&
+        data.city is string && data.city.size() >= 1 && data.city.size() <= 80 &&
+        data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 30 &&
+        data.visibility == 'department' &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['generatedBy', 'generatedByUid', 'generatedAt', 'reportType']) &&
+        data.keys().hasOnly(['generatedBy', 'generatedByUid', 'generatedAt', 'reportType']) &&
+        data.generatedBy is string && data.generatedBy.size() >= 1 && data.generatedBy.size() <= 160 &&
+        data.generatedByUid is string && data.generatedByUid.size() >= 1 && data.generatedByUid.size() <= 128 && data.generatedByUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.generatedAt is timestamp &&
+        data.reportType is string && data.reportType.size() >= 1 && data.reportType.size() <= 100;
+    }
+
+    // --- Collection Rules ---
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(uid) && isOwner(uid) &&
+        isValidUser(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        (incoming().role == 'user' || (incoming().role == 'admin' && isBootstrappedAdmin()));
+      allow update: if isSignedIn() && isValidId(uid) &&
+        isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'fullName', 'email'])) ||
+          (isOwner(uid) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['fullName']))
+        );
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /crimes/{crimeId} {
+      allow get: if isSignedIn() && isValidId(crimeId) && (isAdmin() || existing().visibility == 'department');
+      allow list: if isSignedIn() && (isAdmin() || existing().visibility == 'department');
+      allow create: if isAdmin() && isValidId(crimeId) &&
+        isValidCrime(incoming()) &&
+        incoming().createdBy == request.auth.uid;
+      allow update: if isAdmin() && isValidId(crimeId) &&
+        isValidCrime(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['type', 'area', 'city', 'officerId', 'severity', 'status', 'date']);
+      allow delete: if isAdmin() && isValidId(crimeId);
+    }
+
+    match /suspects/{suspectId} {
+      allow get: if isSignedIn() && isValidId(suspectId) && (isAdmin() || existing().visibility == 'department');
+      allow list: if isSignedIn() && (isAdmin() || existing().visibility == 'department');
+      allow create: if isAdmin() && isValidId(suspectId) &&
+        isValidSuspect(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        exists(/databases/$(database)/documents/crimes/$(incoming().crimeId));
+      allow update: if isAdmin() && isValidId(suspectId) &&
+        isValidSuspect(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['crimeId', 'fullName', 'age', 'gender', 'status']) &&
+        exists(/databases/$(database)/documents/crimes/$(incoming().crimeId));
+      allow delete: if isAdmin() && isValidId(suspectId);
+    }
+
+    match /officers/{officerId} {
+      allow get: if isSignedIn() && isValidId(officerId) && (isAdmin() || existing().visibility == 'department');
+      allow list: if isSignedIn() && (isAdmin() || existing().visibility == 'department');
+      allow create: if isAdmin() && isValidId(officerId) &&
+        isValidOfficer(incoming()) &&
+        incoming().createdBy == request.auth.uid;
+      allow update: if isAdmin() && isValidId(officerId) &&
+        isValidOfficer(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'badgeNumber', 'rank', 'city', 'phone']);
+      allow delete: if isAdmin() && isValidId(officerId);
+    }
+
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (isAdmin() || existing().generatedByUid == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || existing().generatedByUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(reportId) &&
+        isValidReport(incoming()) &&
+        incoming().generatedByUid == request.auth.uid &&
+        incoming().generatedAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+  }
+}
