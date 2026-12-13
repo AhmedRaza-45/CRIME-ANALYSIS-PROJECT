@@ -69,32 +69,29 @@ class ReportsPage extends StatelessWidget {
     );
 
     doc.addPage(
-      pw.Page(
-        build: (_) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.Text(
-              'Detailed Crimes (Most Recent 35)',
-              style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold),
-            ),
-            pw.SizedBox(height: 10),
-            pw.TableHelper.fromTextArray(
-              headers: ['Date', 'Type', 'Area', 'City', 'Severity', 'Status'],
-              data: [
-                for (final c in crimes.take(35))
-                  [
-                    DateFormat('d MMM y').format((c['date'] as Timestamp).toDate()),
-                    c['type'],
-                    c['area'],
-                    c['city'],
-                    c['severity'],
-                    c['status'],
-                  ],
-              ],
-              cellStyle: const pw.TextStyle(fontSize: 9),
-            ),
-          ],
-        ),
+      pw.MultiPage(
+        build: (_) => [
+          pw.Text(
+            'Detailed Crimes (Most Recent 20)',
+            style: pw.TextStyle(fontSize: 20, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 10),
+          pw.TableHelper.fromTextArray(
+            headers: ['Date', 'Type', 'Area', 'City', 'Severity', 'Status'],
+            data: [
+              for (final c in crimes.take(20))
+                [
+                  DateFormat('d MMM y').format((c['date'] as Timestamp).toDate()),
+                  '${c['type']}',
+                  '${c['area']}',
+                  '${c['city']}',
+                  '${c['severity']}',
+                  '${c['status']}',
+                ],
+            ],
+            cellStyle: const pw.TextStyle(fontSize: 9),
+          ),
+        ],
       ),
     );
 
