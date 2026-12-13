@@ -37,7 +37,11 @@ class ReportsPage extends StatelessWidget {
     final risky = byArea.entries.where((e) => e.value >= 10).toList()
       ..sort((a, b) => b.value.compareTo(a.value));
 
-    final doc = pw.Document();
+    final font = await PdfGoogleFonts.robotoRegular();
+    final bold = await PdfGoogleFonts.robotoBold();
+    final doc = pw.Document(
+      theme: pw.ThemeData.withFont(base: font, bold: bold),
+    );
 
     doc.addPage(
       pw.Page(
